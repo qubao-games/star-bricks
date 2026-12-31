@@ -44,3 +44,9 @@ MIT
 - 💬 微信赞赏码：
 
 <img src="assets/support/wechat-reward.png" alt="微信赞赏码" width="240">
+
+## 💬 小游戏交流群 Community
+
+反馈、许愿新游戏、晒成绩，欢迎进群聊：
+
+- Telegram 小游戏群：https://t.me/qubao_games
