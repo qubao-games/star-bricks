@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>星砖工坊 Star Bricks</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#0b1026;color:#eef;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100dvh;overflow:hidden}
+#hud{width:min(96vw,440px);display:flex;justify-content:space-between;align-items:center;padding:8px 2px;font-size:14px}
+#hud b{color:#ffd76a}.btn{background:#26306b;color:#fff;border:1px solid #4a5ac8;border-radius:10px;padding:6px 12px;font-size:14px;cursor:pointer}
+.btn:active{transform:scale(.96)}#wrap{position:relative;width:min(96vw,440px)}
+canvas{width:100%;aspect-ratio:420/600;display:block;background:linear-gradient(#141b45,#0b1026 70%);border:2px solid #33409a;border-radius:14px;touch-action:none}
+.panel{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(8,10,32,.88);border-radius:14px;text-align:center;padding:20px;z-index:3}
+.panel.on{display:flex}.panel h1{font-size:34px;color:#ffd76a;letter-spacing:2px}.panel h2{font-size:24px;color:#ffd76a}
+.panel p{font-size:15px;line-height:1.6;color:#cdd6ff;max-width:320px}
+.big{background:#ffb52e;color:#3a2400;border:none;border-radius:14px;padding:14px 42px;font-size:19px;font-weight:700;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+label{font-size:15px;display:flex;justify-content:space-between;align-items:center;width:280px;gap:10px}
+select,input[type=range]{accent-color:#ffb52e}
+#tut{position:absolute;left:50%;transform:translateX(-50%);bottom:86px;background:rgba(0,0,0,.78);border:1px solid #ffd76a;color:#ffe9a8;padding:10px 16px;border-radius:12px;font-size:15px;display:none;z-index:2;text-align:center;max-width:92%}
+#tip{font-size:12px;color:#8b96d8;padding:6px}
+</style></head><body>
+<div id="hud"><span>⭐ <b id="score">0</b></span><span id="lvl">第 1 关</span><span>❤️ <b id="lives">3</b></span>
+<button class="btn" id="pauseBtn">⏸</button><button class="btn" id="setBtn">⚙️</button></div>
+<div id="wrap"><canvas id="c" width="420" height="600"></canvas>
+<div id="tut"></div>
+<div class="panel on" id="menu"><h1>🌟 星砖工坊</h1><p id="menuDesc">拖动月亮船接住星星球，击碎所有星砖！接住掉落道具变强，连击得分翻倍。</p>
+<p id="best"></p><button class="big" id="startBtn">开始游戏</button>
+<div class="row"><button class="btn" id="tutBtn">📖 新手教程</button><button class="btn" id="menuSetBtn">⚙️ 设置</button></div></div>
+<div class="panel" id="over"><h2 id="overTitle">游戏结束</h2><p id="overInfo"></p>
+<button class="big" id="againBtn">再来一局</button><button class="btn" id="homeBtn">回主页</button></div>
+<div class="panel" id="pause"><h2 id="pauseTitle">已暂停</h2>
+<button class="big" id="resumeBtn">继续</button>
+<div class="row"><button class="btn" id="restartBtn">重新开始</button><button class="btn" id="pauseHomeBtn">回主页</button></div></div>
+<div class="panel" id="settings"><h2 id="setTitle">⚙️ 设置</h2>
+<label><span id="lVol">音量</span><input type="range" id="vol" min="0" max="100"></label>
+<label><span id="lDiff">难度</span><select id="diff"><option value="0">简单</option><option value="1">普通</option><option value="2">困难</option></select></label>
+<label><span id="lSens">操作灵敏度</span><input type="range" id="sens" min="50" max="200"></label>
+<label><span id="lFx">特效</span><select id="fx"><option value="1">开</option><option value="0">关</option></select></label>
+<label><span id="lLang">语言</span><select id="lang"><option value="auto">自动</option><option value="zh">中文</option><option value="en">English</option></select></label>
+<button class="big" id="setClose">完成</button></div>
+</div><div id="tip">拖动 / ←→ 移动 · 点按 / 空格 发射 · P 暂停</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),cv=$("c"),ctx=cv.getContext("2d");
+const W=420,H=600;
+const I18N={zh:{desc:"拖动月亮船接住星星球，击碎所有星砖！接住掉落道具变强，连击得分翻倍。",start:"开始游戏",tut:"📖 新手教程",set:"⚙️ 设置",again:"再来一局",home:"回主页",resume:"继续",restart:"重新开始",paused:"已暂停",over:"游戏结束",win:"🎉 全部通关！",lvl:n=>"第 "+n+" 关",best:s=>"最高分 "+s,vol:"音量",diff:"难度",sens:"操作灵敏度",fx:"特效",lang:"语言",done:"完成",tip:"拖动 / ←→ 移动 · 点按 / 空格 发射 · P 暂停",
+t1:"① 拖动屏幕，移动月亮船",t2:"② 点按屏幕，发射星星球",t3:"③ 接住球，击碎一块星砖！",skip:"跳过教程 ›",final:(s,l)=>"得分 "+s+" · 到达第 "+l+" 关"},
+en:{desc:"Drag the moon boat, bounce the star ball and break every star brick! Catch power-ups, chain combos.",start:"Start",tut:"📖 Tutorial",set:"⚙️ Settings",again:"Play again",home:"Home",resume:"Resume",restart:"Restart",paused:"Paused",over:"Game Over",win:"🎉 You Win!",lvl:n=>"Level "+n,best:s=>"Best "+s,vol:"Volume",diff:"Difficulty",sens:"Sensitivity",fx:"Effects",lang:"Language",done:"Done",tip:"Drag / ←→ move · Tap / Space launch · P pause",
+t1:"① Drag to move the moon boat",t2:"② Tap to launch the star ball",t3:"③ Catch it and break a brick!",skip:"Skip ›",final:(s,l)=>"Score "+s+" · Level "+l}};
+let cfg=JSON.parse(localStorage.getItem("starBricksCfg")||"null")||{vol:70,diff:1,sens:100,fx:1,lang:"auto"};
+let lang=cfg.lang==="auto"?(navigator.language.startsWith("zh")?"zh":"en"):cfg.lang;
+let T=I18N[lang];
+let best=+localStorage.getItem("starBricksBest")||0;
+const DIFF=[{speed:300,lives:5},{speed:380,lives:3},{speed:470,lives:3}];
+let state="menu",score=0,lives=3,level=1,combo=0,bricks=[],balls=[],drops=[],parts=[],stars=[];
+let paddle={x:W/2,w:86,h:14,y:H-42},wideT=0,tutStep=-1,shake=0,last=0,keys={};
+for(let i=0;i<70;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.6+.4,p:Math.random()*6.28});
+let AC=null;function beep(f,d=.08,type="sine",g=.15){if(cfg.vol<=0)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+const o=AC.createOscillator(),gn=AC.createGain();o.type=type;o.frequency.value=f;gn.gain.value=g*cfg.vol/100;
+gn.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+const COLORS=["#ff6b9d","#ffb52e","#4ade80","#38bdf8","#a78bfa","#f87171"];
+function levelPattern(lv){const rows=4+Math.min(lv,3),cols=7,bw=52,bh=22,gap=4,x0=(W-cols*(bw+gap)+gap)/2;const out=[];
+for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){let hp=1;
+if(lv===2&&((r+c)%3===0))hp=2; if(lv>=3){if((r+c)%4===0)hp=3;else if((r*c)%3===0&&r>0)hp=2;}
+if(lv===2&&r===2&&(c===3))continue; if(lv>=3&&r===1&&(c===0||c===6))continue;
+out.push({x:x0+c*(bw+gap),y:64+r*(bh+gap),w:bw,h:bh,hp,maxhp:hp,color:COLORS[r%COLORS.length]});}return out;}
+function newBall(stuck){const sp=DIFF[cfg.diff].speed*(1+(level-1)*.08);
+return{x:paddle.x,y:paddle.y-12,r:8,vx:sp*.45*(Math.random()<.5?-1:1),vy:-sp*.89,speed:sp,stuck:!!stuck};}
+function startGame(tutorial){score=0;level=1;lives=DIFF[cfg.diff].lives;paddle.w=86;wideT=0;combo=0;
+tutStep=tutorial?0:-1;loadLevel();state="play";show(null);syncHud();showTut();}
+function loadLevel(){bricks=levelPattern(level);balls=[newBall(true)];drops=[];parts=[];combo=0;}
+function show(id){["menu","over","pause","settings"].forEach(p=>$(p).classList.toggle("on",p===id));}
+function syncHud(){$("score").textContent=score;$("lives").textContent=lives;$("lvl").textContent=T.lvl(level);
+$("best").textContent=best?T.best(best):"";}
+function showTut(){const t=$("tut");if(tutStep<0){t.style.display="none";return;}
+t.style.display="block";t.innerHTML=[T.t1,T.t2,T.t3][tutStep]+" ("+(tutStep+1)+"/3) <a href='#' id='skip' style='color:#8fd3ff'>"+T.skip+"</a>";
+$("skip").onclick=e=>{e.preventDefault();tutStep=-1;localStorage.setItem("starBricksTut","1");showTut();};}
+function burst(x,y,color){if(!cfg.fx)return;for(let i=0;i<14;i++){const a=Math.random()*6.28,s=40+Math.random()*140;
+parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,life:.6,color});}}
+function maybeDrop(x,y){if(Math.random()<.16){const kinds=["wide","multi","life","slow"];
+drops.push({x,y,vy:130,kind:kinds[Math.floor(Math.random()*kinds.length)]});}}
+function applyDrop(k){beep(880,.15,"triangle",.2);
+if(k==="wide"){paddle.w=130;wideT=12;}else if(k==="life"){lives++;syncHud();}
+else if(k==="slow"){balls.forEach(b=>{b.vx*=.75;b.vy*=.75;b.speed*=.85;});}
+else if(k==="multi"&&balls.length<4){const b=balls[0];if(b&&!b.stuck)balls.push({x:b.x,y:b.y,r:8,vx:-b.vx,vy:b.vy,speed:b.speed,stuck:false});}
+score+=25;syncHud();}
+function endGame(win){state="over";if(score>best){best=score;localStorage.setItem("starBricksBest",best);}
+$("overTitle").textContent=win?T.win:T.over;$("overInfo").textContent=T.final(score,level);show("over");syncHud();
+beep(win?1046:220,.4,"triangle",.2);}
+function loseBall(){lives--;combo=0;syncHud();beep(196,.3,"sawtooth",.12);if(cfg.fx)shake=8;
+if(lives<=0)endGame(false);else balls=[newBall(true)];}
+function step(dt){if(state!=="play")return;
+if(keys.ArrowLeft||keys.a)paddle.x-=460*dt*cfg.sens/100;
+if(keys.ArrowRight||keys.d)paddle.x+=460*dt*cfg.sens/100;
+paddle.x=Math.max(paddle.w/2,Math.min(W-paddle.w/2,paddle.x));
+if(wideT>0){wideT-=dt;if(wideT<=0)paddle.w=86;}
+for(const b of balls){if(b.stuck){b.x=paddle.x;b.y=paddle.y-12;continue;}
+const sub=4;for(let s=0;s<sub;s++){b.x+=b.vx*dt/sub;b.y+=b.vy*dt/sub;
+if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx);beep(500,.04);}
+if(b.x>W-b.r){b.x=W-b.r;b.vx=-Math.abs(b.vx);beep(500,.04);}
+if(b.y<b.r+34){b.y=b.r+34;b.vy=Math.abs(b.vy);beep(500,.04);}
+if(b.vy>0&&b.y+b.r>=paddle.y&&b.y-b.r<paddle.y+paddle.h&&Math.abs(b.x-paddle.x)<paddle.w/2+b.r){
+const off=(b.x-paddle.x)/(paddle.w/2),ang=off*1.05-Math.PI/2;
+b.vx=Math.cos(ang)*b.speed;b.vy=Math.sin(ang)*b.speed;b.y=paddle.y-b.r-1;combo=0;beep(660,.06,"triangle");}
+for(const br of bricks){if(br.hp<=0)continue;
+if(b.x+b.r>br.x&&b.x-b.r<br.x+br.w&&b.y+b.r>br.y&&b.y-b.r<br.y+br.h){
+const dx=Math.min(b.x+b.r-br.x,br.x+br.w-(b.x-b.r)),dy=Math.min(b.y+b.r-br.y,br.y+br.h-(b.y-b.r));
+if(dx<dy)b.vx=b.x<br.x+br.w/2?-Math.abs(b.vx):Math.abs(b.vx);
+else b.vy=b.y<br.y+br.h/2?-Math.abs(b.vy):Math.abs(b.vy);
+br.hp--;combo++;score+=10*Math.min(combo,5);beep(700+combo*60,.07,"square",.07);syncHud();
+if(br.hp<=0){burst(br.x+br.w/2,br.y+br.h/2,br.color);maybeDrop(br.x+br.w/2,br.y+br.h/2);
+if(tutStep===2){tutStep=-1;localStorage.setItem("starBricksTut","1");showTut();}}
+break;}}}}
+balls=balls.filter(b=>b.y<H+20);
+if(balls.length===0)loseBall();
+for(const d of drops){d.y+=d.vy*dt;
+if(d.y>paddle.y-8&&d.y<paddle.y+20&&Math.abs(d.x-paddle.x)<paddle.w/2+12){d.dead=true;applyDrop(d.kind);}}
+drops=drops.filter(d=>!d.dead&&d.y<H+20);
+for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt;}
+parts=parts.filter(p=>p.life>0);
+if(bricks.every(b=>b.hp<=0)){if(level>=3){score+=500;endGame(true);}
+else{level++;score+=200;beep(1046,.25,"triangle",.2);loadLevel();syncHud();}}}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function draw(t){ctx.save();if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85;if(shake<.3)shake=0;}
+ctx.clearRect(-10,-10,W+20,H+20);
+for(const s of stars){ctx.globalAlpha=.4+.6*Math.abs(Math.sin(t/900+s.p));ctx.fillStyle="#cfe0ff";
+ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.29);ctx.fill();}ctx.globalAlpha=1;
+for(const br of bricks){if(br.hp<=0)continue;ctx.fillStyle=br.color;ctx.globalAlpha=.45+.55*br.hp/br.maxhp;
+rr(br.x,br.y,br.w,br.h,6);ctx.globalAlpha=1;ctx.fillStyle="rgba(255,255,255,.85)";ctx.font="13px sans-serif";
+ctx.textAlign="center";ctx.fillText("★",br.x+br.w/2,br.y+16);}
+const icons={wide:"↔️",multi:"✖️",life:"❤️",slow:"🐢"};
+for(const d of drops){ctx.fillStyle="#fff3c4";ctx.beginPath();ctx.arc(d.x,d.y,13,0,6.29);ctx.fill();
+ctx.font="14px sans-serif";ctx.textAlign="center";ctx.fillText(icons[d.kind],d.x,d.y+5);}
+// moon boat paddle
+ctx.fillStyle="#ffd76a";ctx.beginPath();ctx.ellipse(paddle.x,paddle.y+8,paddle.w/2,13,0,0,Math.PI);ctx.fill();
+ctx.fillStyle="#ffb52e";rr(paddle.x-paddle.w/2,paddle.y-2,paddle.w,7,4);
+ctx.font="16px sans-serif";ctx.textAlign="center";ctx.fillText("🌙",paddle.x,paddle.y-8);
+for(const b of balls){const g=ctx.createRadialGradient(b.x-2,b.y-2,1,b.x,b.y,b.r+4);
+g.addColorStop(0,"#fffbe6");g.addColorStop(1,"#ffb52e");ctx.fillStyle=g;
+ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,6.29);ctx.fill();}
+for(const p of parts){ctx.globalAlpha=Math.max(p.life,0);ctx.fillStyle=p.color;
+ctx.beginPath();ctx.arc(p.x,p.y,3,0,6.29);ctx.fill();}ctx.globalAlpha=1;
+if(combo>=3&&state==="play"){ctx.fillStyle="#ffd76a";ctx.font="bold 18px sans-serif";ctx.textAlign="center";
+ctx.fillText("COMBO ×"+Math.min(combo,5),W/2,44);}
+ctx.restore();}
+function loop(ts){const dt=Math.min((ts-last)/1000,.033);last=ts;step(dt);draw(ts);requestAnimationFrame(loop);}
+function launch(){if(state!=="play")return;let did=false;
+for(const b of balls)if(b.stuck){b.stuck=false;did=true;}
+if(did){beep(880,.1,"triangle");if(tutStep===1){tutStep=2;showTut();}}}
+let dragX=null,moved=0;
+function posX(e){const r=cv.getBoundingClientRect();return(e.clientX-r.left)/r.width*W;}
+cv.addEventListener("pointerdown",e=>{dragX=posX(e);moved=0;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener("pointermove",e=>{if(dragX===null)return;const x=posX(e);
+const dx=(x-dragX)*cfg.sens/100;moved+=Math.abs(x-dragX);paddle.x+=dx;dragX=x;
+if(tutStep===0&&moved>40){tutStep=1;showTut();}});
+cv.addEventListener("pointerup",()=>{if(moved<8)launch();dragX=null;});
+addEventListener("keydown",e=>{keys[e.key]=true;
+if(e.key===" "){e.preventDefault();if(state==="menu")startGame(false);else launch();}
+if(e.key==="p"||e.key==="P"||e.key==="Escape")togglePause();});
+addEventListener("keyup",e=>keys[e.key]=false);
+function togglePause(){if(state==="play"){state="pause";show("pause");}
+else if(state==="pause"){state="play";show(null);}}
+function applyLang(){lang=cfg.lang==="auto"?(navigator.language.startsWith("zh")?"zh":"en"):cfg.lang;T=I18N[lang];
+$("menuDesc").textContent=T.desc;$("startBtn").textContent=T.start;$("tutBtn").textContent=T.tut;
+$("menuSetBtn").textContent=T.set;$("againBtn").textContent=T.again;$("homeBtn").textContent=T.home;
+$("resumeBtn").textContent=T.resume;$("restartBtn").textContent=T.restart;$("pauseHomeBtn").textContent=T.home;
+$("pauseTitle").textContent=T.paused;$("setTitle").textContent=T.set;$("lVol").textContent=T.vol;
+$("lDiff").textContent=T.diff;$("lSens").textContent=T.sens;$("lFx").textContent=T.fx;$("lLang").textContent=T.lang;
+$("setClose").textContent=T.done;$("tip").textContent=T.tip;syncHud();if(tutStep>=0)showTut();}
+function saveCfg(){localStorage.setItem("starBricksCfg",JSON.stringify(cfg));}
+$("vol").value=cfg.vol;$("diff").value=cfg.diff;$("sens").value=cfg.sens;$("fx").value=cfg.fx;$("lang").value=cfg.lang;
+$("vol").oninput=e=>{cfg.vol=+e.target.value;saveCfg();beep(760,.08);};
+$("diff").onchange=e=>{cfg.diff=+e.target.value;saveCfg();};
+$("sens").oninput=e=>{cfg.sens=+e.target.value;saveCfg();};
+$("fx").onchange=e=>{cfg.fx=+e.target.value;saveCfg();};
+$("lang").onchange=e=>{cfg.lang=e.target.value;saveCfg();applyLang();};
+let prevPanel="menu";
+function openSettings(from){prevPanel=from;show("settings");}
+$("setBtn").onclick=()=>openSettings(state==="play"?"pause":"menu");
+$("menuSetBtn").onclick=()=>openSettings("menu");
+$("setClose").onclick=()=>{if(prevPanel==="pause"&&state==="play"){state="pause";show("pause");}else show(prevPanel==="menu"?"menu":null);};
+$("startBtn").onclick=()=>startGame(!localStorage.getItem("starBricksTut"));
+$("tutBtn").onclick=()=>startGame(true);
+$("againBtn").onclick=()=>startGame(false);
+$("restartBtn").onclick=()=>startGame(false);
+$("homeBtn").onclick=$("pauseHomeBtn").onclick=()=>{state="menu";show("menu");loadLevel();};
+$("pauseBtn").onclick=togglePause;$("resumeBtn").onclick=togglePause;
+bricks=levelPattern(1);balls=[newBall(true)];applyLang();requestAnimationFrame(loop);
+// test hook
+window.__game={get state(){return state},get score(){return score},get bricks(){return bricks},
+start:()=>startGame(true),launch,step:(n)=>{for(let i=0;i<n;i++)step(1/60);},
+move:x=>{paddle.x=x;if(tutStep===0){tutStep=1;showTut();}},get tut(){return tutStep},
+aim:()=>{const b=balls[0],br=bricks.find(x=>x.hp>0);if(b&&br){b.x=br.x+br.w/2;b.y=br.y+br.h+14;b.vx=0;b.vy=-b.speed;b.stuck=false;}}};
+</script></body></html>
